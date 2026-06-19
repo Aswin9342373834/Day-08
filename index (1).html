@@ -1,0 +1,946 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>🌍 Personal Environmental Health Analyzer</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;600;700&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.0/chart.umd.min.js"></script>
+<style>
+/* ===================== DESIGN TOKENS ===================== */
+:root{
+  --bg:#0a0e13;
+  --bg-soft:#0d1320;
+  --panel:#121925;
+  --panel-2:#161f2d;
+  --line:rgba(255,255,255,0.07);
+  --line-strong:rgba(255,255,255,0.14);
+  --text:#eef2f6;
+  --text-dim:#93a0b3;
+  --text-faint:#5d6b80;
+
+  --good:#3ddc84;        /* Good */
+  --satisfactory:#a8e05f;/* Satisfactory */
+  --moderate:#f4cb43;    /* Moderate */
+  --poor:#f5973a;        /* Poor */
+  --vpoor:#f0573c;       /* Very Poor */
+  --severe:#9a1f2b;      /* Severe */
+
+  --water:#36c6d9;
+  --violet:#a78bfa;
+  --pink:#f178b6;
+
+  --radius:16px;
+  --radius-sm:10px;
+  --font-display:'Space Grotesk', sans-serif;
+  --font-body:'Inter', sans-serif;
+  --font-mono:'JetBrains Mono', monospace;
+}
+*{box-sizing:border-box; margin:0; padding:0;}
+html{scroll-behavior:smooth;}
+body{
+  background:
+    radial-gradient(ellipse 900px 500px at 12% -10%, rgba(54,198,217,0.10), transparent 60%),
+    radial-gradient(ellipse 700px 500px at 100% 0%, rgba(167,139,250,0.08), transparent 55%),
+    var(--bg);
+  color:var(--text);
+  font-family:var(--font-body);
+  min-height:100vh;
+  -webkit-font-smoothing:antialiased;
+  padding-bottom:80px;
+}
+@media (prefers-reduced-motion: reduce){
+  *{animation-duration:0.001ms !important; transition-duration:0.001ms !important;}
+}
+.wrap{max-width:1320px; margin:0 auto; padding:0 24px;}
+a{color:inherit;}
+::selection{background:rgba(54,198,217,0.35);}
+
+/* scrollbar */
+::-webkit-scrollbar{width:10px; height:10px;}
+::-webkit-scrollbar-track{background:transparent;}
+::-webkit-scrollbar-thumb{background:#26303f; border-radius:8px;}
+
+/* ===================== TOP NAV / HEADER ===================== */
+header.top{
+  position:sticky; top:0; z-index:50;
+  backdrop-filter:blur(14px) saturate(140%);
+  background:rgba(10,14,19,0.78);
+  border-bottom:1px solid var(--line);
+}
+.top-inner{display:flex; align-items:center; justify-content:space-between; padding:14px 24px; gap:16px;}
+.brand{display:flex; align-items:center; gap:10px; font-family:var(--font-display); font-weight:700; font-size:16px; letter-spacing:0.2px;}
+.brand .dot{width:9px; height:9px; border-radius:50%; background:var(--good); box-shadow:0 0 0 4px rgba(61,220,132,0.15); animation:pulse 2.4s ease-in-out infinite;}
+@keyframes pulse{0%,100%{box-shadow:0 0 0 4px rgba(61,220,132,0.15);} 50%{box-shadow:0 0 0 7px rgba(61,220,132,0.05);}}
+.live-tag{font-family:var(--font-mono); font-size:11px; color:var(--text-faint); border:1px solid var(--line-strong); padding:5px 10px; border-radius:20px;}
+
+/* ===================== HERO ===================== */
+.hero{padding:48px 0 28px;}
+.hero-top{display:flex; flex-wrap:wrap; gap:36px; align-items:center; justify-content:space-between;}
+.eyebrow{font-family:var(--font-mono); font-size:12px; letter-spacing:2px; text-transform:uppercase; color:var(--water);}
+h1.title{font-family:var(--font-display); font-size:clamp(28px,4vw,44px); font-weight:700; line-height:1.08; margin-top:10px; max-width:680px;}
+h1.title span{color:var(--text-dim); font-weight:500;}
+.subtitle{color:var(--text-dim); margin-top:12px; max-width:560px; font-size:15px; line-height:1.6;}
+
+.gauge-card{
+  background:linear-gradient(160deg, var(--panel-2), var(--panel));
+  border:1px solid var(--line); border-radius:var(--radius);
+  padding:22px 26px; min-width:280px; flex-shrink:0;
+  display:flex; align-items:center; gap:20px;
+  box-shadow:0 20px 50px -20px rgba(0,0,0,0.6);
+}
+.gauge-wrap{position:relative; width:128px; height:128px; flex-shrink:0;}
+.gauge-wrap svg{transform:rotate(-90deg);}
+.gauge-center{position:absolute; inset:0; display:flex; flex-direction:column; align-items:center; justify-content:center;}
+.gauge-aqi{font-family:var(--font-mono); font-weight:700; font-size:30px; line-height:1;}
+.gauge-label{font-size:9px; color:var(--text-faint); text-transform:uppercase; letter-spacing:1px; margin-top:3px;}
+.gauge-meta .city-name{font-family:var(--font-display); font-weight:600; font-size:18px;}
+.gauge-meta .cat-badge{display:inline-block; margin-top:8px; padding:4px 10px; border-radius:20px; font-size:11px; font-weight:600; font-family:var(--font-mono);}
+.gauge-meta .stamp{margin-top:10px; font-size:11px; color:var(--text-faint);}
+
+/* city selector chip row */
+.city-picker{display:flex; gap:8px; flex-wrap:wrap; margin-top:22px;}
+.city-chip{
+  font-family:var(--font-mono); font-size:12px; padding:7px 13px; border-radius:20px;
+  border:1px solid var(--line-strong); background:var(--panel); color:var(--text-dim);
+  cursor:pointer; transition:all .2s ease; user-select:none;
+}
+.city-chip:hover{border-color:var(--water); color:var(--text);}
+.city-chip.active{background:var(--water); color:#04181b; border-color:var(--water); font-weight:600;}
+
+/* ===================== SECTION HEADERS ===================== */
+.section{padding:46px 0 0;}
+.section-head{display:flex; align-items:baseline; justify-content:space-between; gap:12px; margin-bottom:20px; flex-wrap:wrap;}
+.section-head h2{font-family:var(--font-display); font-size:21px; font-weight:600;}
+.section-head .sub{color:var(--text-faint); font-size:12.5px; font-family:var(--font-mono);}
+
+/* ===================== METRIC CARDS ===================== */
+.metrics-grid{display:grid; grid-template-columns:repeat(5,1fr); gap:14px;}
+@media (max-width:1100px){.metrics-grid{grid-template-columns:repeat(2,1fr);}}
+.metric{
+  background:var(--panel); border:1px solid var(--line); border-radius:var(--radius-sm);
+  padding:18px; position:relative; overflow:hidden; transition:transform .25s ease, border-color .25s ease;
+}
+.metric:hover{transform:translateY(-3px); border-color:var(--line-strong);}
+.metric .m-label{font-size:11px; color:var(--text-faint); text-transform:uppercase; letter-spacing:0.6px;}
+.metric .m-value{font-family:var(--font-mono); font-weight:700; font-size:26px; margin-top:8px;}
+.metric .m-sub{font-size:11.5px; color:var(--text-dim); margin-top:4px;}
+.metric .accent-bar{position:absolute; left:0; top:0; bottom:0; width:3px;}
+
+/* ===================== FILTER BAR ===================== */
+.filter-bar{
+  background:var(--panel); border:1px solid var(--line); border-radius:var(--radius);
+  padding:18px 20px; display:flex; flex-wrap:wrap; gap:18px; align-items:flex-end;
+}
+.filter-group{display:flex; flex-direction:column; gap:6px; min-width:150px;}
+.filter-group label{font-size:11px; color:var(--text-faint); text-transform:uppercase; letter-spacing:0.6px; font-family:var(--font-mono);}
+select, input[type=range]{
+  background:var(--panel-2); border:1px solid var(--line-strong); color:var(--text);
+  border-radius:8px; padding:8px 10px; font-family:var(--font-body); font-size:13px; outline:none;
+}
+select:focus, input:focus{border-color:var(--water);}
+.range-row{display:flex; align-items:center; gap:8px; font-family:var(--font-mono); font-size:12px; color:var(--text-dim);}
+.toggle-btn{
+  border:1px solid var(--line-strong); background:var(--panel-2); color:var(--text-dim);
+  padding:8px 14px; border-radius:8px; font-size:12.5px; cursor:pointer; transition:.2s; font-family:var(--font-body);
+}
+.toggle-btn.active{background:var(--violet); color:#fff; border-color:var(--violet);}
+.compare-select{display:none; gap:8px;}
+.compare-select.show{display:flex;}
+
+/* ===================== CHARTS GRID ===================== */
+.charts-grid{display:grid; grid-template-columns:2fr 1fr; gap:16px; margin-top:18px;}
+.charts-grid .wide{grid-column:1 / 2;}
+.charts-row3{display:grid; grid-template-columns:repeat(3,1fr); gap:16px; margin-top:16px;}
+@media (max-width:900px){.charts-grid{grid-template-columns:1fr;} .charts-row3{grid-template-columns:1fr;}}
+.chart-card{
+  background:var(--panel); border:1px solid var(--line); border-radius:var(--radius);
+  padding:18px 18px 8px;
+}
+.chart-card h3{font-family:var(--font-display); font-size:14.5px; font-weight:600; margin-bottom:4px;}
+.chart-card .chart-note{font-size:11px; color:var(--text-faint); margin-bottom:10px;}
+.chart-card canvas{max-height:260px;}
+
+/* ===================== CITY DETAIL CARD ===================== */
+.detail-card{
+  background:linear-gradient(150deg, var(--panel-2), var(--panel));
+  border:1px solid var(--line); border-radius:var(--radius); padding:26px; margin-top:18px;
+  display:grid; grid-template-columns:200px 1fr; gap:26px; align-items:center;
+}
+@media (max-width:760px){.detail-card{grid-template-columns:1fr;}}
+.detail-stats{display:grid; grid-template-columns:repeat(4,1fr); gap:14px;}
+@media (max-width:760px){.detail-stats{grid-template-columns:repeat(2,1fr);}}
+.dstat{border-left:2px solid var(--line-strong); padding-left:12px;}
+.dstat .dl{font-size:10.5px; color:var(--text-faint); text-transform:uppercase; letter-spacing:0.6px;}
+.dstat .dv{font-family:var(--font-mono); font-weight:700; font-size:20px; margin-top:4px;}
+
+/* ===================== RISK LIST ===================== */
+.risk-grid{display:grid; grid-template-columns:1fr 1fr; gap:18px; margin-top:18px;}
+@media (max-width:880px){.risk-grid{grid-template-columns:1fr;}}
+.risk-panel{background:var(--panel); border:1px solid var(--line); border-radius:var(--radius); padding:22px;}
+.risk-panel h3{font-family:var(--font-display); font-size:15px; margin-bottom:14px; display:flex; align-items:center; gap:8px;}
+.risk-item{display:flex; justify-content:space-between; align-items:flex-start; padding:11px 0; border-bottom:1px solid var(--line); gap:12px;}
+.risk-item:last-child{border-bottom:none;}
+.risk-item .ri-label{font-size:13px; font-weight:600;}
+.risk-item .ri-desc{font-size:12px; color:var(--text-dim); margin-top:3px; line-height:1.5;}
+.risk-pill{font-size:11px; font-weight:700; padding:3px 9px; border-radius:20px; white-space:nowrap; font-family:var(--font-mono);}
+.risk-low{background:rgba(61,220,132,0.15); color:var(--good);}
+.risk-mod{background:rgba(244,203,67,0.15); color:var(--moderate);}
+.risk-high{background:rgba(240,87,60,0.15); color:var(--vpoor);}
+
+/* ===================== REPORT CARD ===================== */
+.report-grid{display:grid; grid-template-columns:1.1fr 1fr; gap:18px; margin-top:18px;}
+@media (max-width:880px){.report-grid{grid-template-columns:1fr;}}
+.score-card{background:var(--panel); border:1px solid var(--line); border-radius:var(--radius); padding:26px; text-align:center;}
+.score-ring-wrap{position:relative; width:180px; height:180px; margin:0 auto;}
+.score-ring-wrap svg{transform:rotate(-90deg);}
+.score-num{position:absolute; inset:0; display:flex; flex-direction:column; align-items:center; justify-content:center;}
+.score-num .n{font-family:var(--font-mono); font-weight:700; font-size:42px;}
+.score-num .lbl{font-size:11px; color:var(--text-faint); text-transform:uppercase; letter-spacing:1px;}
+.grade-row{display:grid; grid-template-columns:repeat(2,1fr); gap:12px; margin-top:22px;}
+.grade-box{background:var(--panel-2); border:1px solid var(--line); border-radius:10px; padding:14px;}
+.grade-box .gl{font-size:11px; color:var(--text-faint); text-transform:uppercase;}
+.grade-box .gv{font-family:var(--font-mono); font-weight:700; font-size:24px; margin-top:4px;}
+.subscore-list{background:var(--panel); border:1px solid var(--line); border-radius:var(--radius); padding:26px;}
+.subscore-item{margin-bottom:18px;}
+.subscore-item:last-child{margin-bottom:0;}
+.subscore-item .sl{display:flex; justify-content:space-between; font-size:13px; margin-bottom:6px;}
+.subscore-item .sl b{font-family:var(--font-mono);}
+.bar-track{height:8px; border-radius:6px; background:var(--panel-2); overflow:hidden;}
+.bar-fill{height:100%; border-radius:6px; transition:width .8s cubic-bezier(.2,.8,.2,1);}
+
+/* ===================== INSIGHTS ===================== */
+.insights-grid{display:grid; grid-template-columns:repeat(4,1fr); gap:14px; margin-top:18px;}
+@media (max-width:980px){.insights-grid{grid-template-columns:repeat(2,1fr);}}
+@media (max-width:560px){.insights-grid{grid-template-columns:1fr;}}
+.insight-card{background:var(--panel); border:1px solid var(--line); border-radius:var(--radius-sm); padding:18px;}
+.insight-card h4{font-size:11px; text-transform:uppercase; letter-spacing:0.6px; color:var(--text-faint); margin-bottom:10px; font-family:var(--font-mono);}
+.insight-card ol, .insight-card ul{padding-left:18px; font-size:13px; line-height:1.7; color:var(--text);}
+.insight-card p{font-size:13px; line-height:1.6; color:var(--text-dim);}
+.rank-row{display:flex; justify-content:space-between; font-size:13px; padding:5px 0;}
+.rank-row b{font-family:var(--font-mono);}
+
+/* ===================== RECOMMENDATIONS ===================== */
+.reco-grid{display:grid; grid-template-columns:repeat(3,1fr); gap:14px; margin-top:18px;}
+@media (max-width:900px){.reco-grid{grid-template-columns:1fr;}}
+.reco-card{background:var(--panel); border:1px solid var(--line); border-radius:var(--radius-sm); padding:18px;}
+.reco-card .icon{font-size:20px;}
+.reco-card h4{font-family:var(--font-display); font-size:14px; margin:8px 0 10px;}
+.reco-card ul{padding-left:18px; font-size:12.8px; line-height:1.75; color:var(--text-dim);}
+
+/* ===================== EXEC SUMMARY ===================== */
+.exec{
+  background:linear-gradient(135deg, rgba(54,198,217,0.08), rgba(167,139,250,0.06));
+  border:1px solid var(--line); border-radius:var(--radius); padding:26px; margin-top:18px;
+  font-size:14px; line-height:1.8; color:var(--text);
+}
+.exec b{color:var(--water);}
+
+/* ===================== FOOTER / SOURCES ===================== */
+footer{margin-top:60px; padding-top:24px; border-top:1px solid var(--line); color:var(--text-faint); font-size:11.5px; line-height:1.8;}
+footer a{text-decoration:underline; text-decoration-color:rgba(255,255,255,0.2);}
+.share-tag{display:inline-flex; align-items:center; gap:6px; background:var(--panel); border:1px solid var(--line-strong); padding:6px 12px; border-radius:20px; font-size:11px; margin-top:14px; font-family:var(--font-mono);}
+
+/* fade in */
+.fade-in{animation:fadeUp .5s ease both;}
+@keyframes fadeUp{from{opacity:0; transform:translateY(10px);} to{opacity:1; transform:translateY(0);}}
+</style>
+</head>
+<body>
+
+<header class="top">
+  <div class="top-inner wrap" style="padding-left:0; padding-right:0;">
+    <div class="brand"><span class="dot"></span> Environmental Health Analyzer</div>
+    <div class="live-tag" id="clockTag">LIVE SNAPSHOT · 19 JUN 2026</div>
+  </div>
+</header>
+
+<div class="wrap">
+
+  <!-- ===================== HERO ===================== -->
+  <section class="hero">
+    <div class="hero-top">
+      <div>
+        <div class="eyebrow">Air · Water · You</div>
+        <h1 class="title">Your city is talking. <span>Here's what its air and water are doing to your body.</span></h1>
+        <p class="subtitle">Real-time AQI readings across 10 major Indian cities, cross-referenced with national water-quality testing data, translated into a personal health score — lungs, skin, hair and sleep included.</p>
+      </div>
+      <div class="gauge-card fade-in">
+        <div class="gauge-wrap">
+          <svg width="128" height="128" viewBox="0 0 128 128">
+            <circle cx="64" cy="64" r="54" fill="none" stroke="#1c2532" stroke-width="12"/>
+            <circle id="gaugeArc" cx="64" cy="64" r="54" fill="none" stroke="var(--good)" stroke-width="12" stroke-linecap="round" stroke-dasharray="339" stroke-dashoffset="339"/>
+          </svg>
+          <div class="gauge-center">
+            <div class="gauge-aqi" id="gaugeAqi">--</div>
+            <div class="gauge-label">AQI · US</div>
+          </div>
+        </div>
+        <div class="gauge-meta">
+          <div class="city-name" id="gaugeCity">Loading…</div>
+          <div class="cat-badge" id="gaugeCat">--</div>
+          <div class="stamp">Selected city focus</div>
+        </div>
+      </div>
+    </div>
+
+    <div class="city-picker" id="cityPicker"></div>
+  </section>
+
+  <!-- ===================== KEY METRICS ===================== -->
+  <section class="section">
+    <div class="section-head">
+      <h2>📊 Key Metrics</h2>
+      <div class="sub" id="cityCountTag">10 CITIES ANALYZED</div>
+    </div>
+    <div class="metrics-grid" id="metricsGrid"></div>
+  </section>
+
+  <!-- ===================== FILTERS ===================== -->
+  <section class="section">
+    <div class="section-head">
+      <h2>🎛 Interactive Filters</h2>
+      <div class="sub">Drives every chart &amp; card below</div>
+    </div>
+    <div class="filter-bar">
+      <div class="filter-group">
+        <label>City Focus</label>
+        <select id="cityFocus"></select>
+      </div>
+      <div class="filter-group">
+        <label>Pollutant Lens</label>
+        <select id="pollutantSelect">
+          <option value="aqi">AQI (US)</option>
+          <option value="pm25">PM2.5 (µg/m³)</option>
+          <option value="pm10">PM10 (µg/m³)</option>
+        </select>
+      </div>
+      <div class="filter-group">
+        <label>Health Risk Filter</label>
+        <select id="riskFilter">
+          <option value="all">All risk levels</option>
+          <option value="low">🟢 Low risk only</option>
+          <option value="moderate">🟡 Moderate risk only</option>
+          <option value="high">🔴 High risk only</option>
+        </select>
+      </div>
+      <div class="filter-group">
+        <label>AQI Range (max)</label>
+        <div class="range-row">
+          <input type="range" id="aqiRange" min="0" max="160" value="160" style="width:140px;">
+          <span id="aqiRangeVal">≤ 160</span>
+        </div>
+      </div>
+      <div class="filter-group">
+        <label>Comparison Mode</label>
+        <button class="toggle-btn" id="compareToggle">Compare two cities</button>
+      </div>
+      <div class="filter-group compare-select" id="compareSelectWrap">
+        <label>Compare against</label>
+        <select id="compareCity"></select>
+      </div>
+    </div>
+  </section>
+
+  <!-- ===================== CHARTS ===================== -->
+  <section class="section">
+    <div class="section-head">
+      <h2>📈 Visualizations</h2>
+      <div class="sub" id="chartScopeTag">SHOWING FILTERED CITIES</div>
+    </div>
+    <div class="charts-grid">
+      <div class="chart-card wide">
+        <h3>City Ranking — selected pollutant</h3>
+        <div class="chart-note">Bars colored by CPCB air-quality category. Click legend to toggle.</div>
+        <canvas id="rankChart"></canvas>
+      </div>
+      <div class="chart-card">
+        <h3>AQI Distribution</h3>
+        <div class="chart-note">Share of cities per category</div>
+        <canvas id="distChart"></canvas>
+      </div>
+    </div>
+    <div class="charts-row3">
+      <div class="chart-card">
+        <h3>AQI Comparison</h3>
+        <canvas id="aqiChart"></canvas>
+      </div>
+      <div class="chart-card">
+        <h3>PM2.5 Comparison</h3>
+        <canvas id="pm25Chart"></canvas>
+      </div>
+      <div class="chart-card">
+        <h3>PM10 Comparison</h3>
+        <canvas id="pm10Chart"></canvas>
+      </div>
+    </div>
+  </section>
+
+  <!-- ===================== CITY DETAIL CARD ===================== -->
+  <section class="section">
+    <div class="section-head">
+      <h2>📋 City Detail Card</h2>
+      <div class="sub" id="detailCityTag">--</div>
+    </div>
+    <div class="detail-card" id="detailCard"></div>
+  </section>
+
+  <!-- ===================== HEALTH IMPACT ===================== -->
+  <section class="section">
+    <div class="section-head">
+      <h2>🫁 Environmental Health Analysis</h2>
+      <div class="sub">For <span id="impactCityTag">--</span></div>
+    </div>
+    <div class="risk-grid">
+      <div class="risk-panel">
+        <h3>💨 Air Quality Impact</h3>
+        <div id="airImpactList"></div>
+      </div>
+      <div class="risk-panel">
+        <h3>🚿 Water Quality Impact</h3>
+        <div id="waterImpactList"></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ===================== REPORT CARD ===================== -->
+  <section class="section">
+    <div class="section-head">
+      <h2>🪪 Personal Environmental Report Card</h2>
+      <div class="sub" id="reportCityTag">--</div>
+    </div>
+    <div class="report-grid">
+      <div class="score-card">
+        <div class="score-ring-wrap">
+          <svg width="180" height="180" viewBox="0 0 180 180">
+            <circle cx="90" cy="90" r="76" fill="none" stroke="#1c2532" stroke-width="14"/>
+            <circle id="overallRing" cx="90" cy="90" r="76" fill="none" stroke="var(--water)" stroke-width="14" stroke-linecap="round" stroke-dasharray="478" stroke-dashoffset="478"/>
+          </svg>
+          <div class="score-num">
+            <div class="n" id="overallScoreNum">--</div>
+            <div class="lbl">Overall Score</div>
+          </div>
+        </div>
+        <div class="grade-row">
+          <div class="grade-box"><div class="gl">Air Quality</div><div class="gv" id="airGrade">--</div></div>
+          <div class="grade-box"><div class="gl">Water Quality</div><div class="gv" id="waterGrade">--</div></div>
+          <div class="grade-box"><div class="gl">Hair Risk</div><div class="gv" id="hairGrade">--</div></div>
+          <div class="grade-box"><div class="gl">Skin Risk</div><div class="gv" id="skinGrade">--</div></div>
+        </div>
+      </div>
+      <div class="subscore-list">
+        <div class="subscore-item">
+          <div class="sl"><span>Air Quality Score</span><b id="airScoreLbl">--/100</b></div>
+          <div class="bar-track"><div class="bar-fill" id="airScoreBar" style="width:0%; background:var(--good);"></div></div>
+        </div>
+        <div class="subscore-item">
+          <div class="sl"><span>Water Quality Score</span><b id="waterScoreLbl">--/100</b></div>
+          <div class="bar-track"><div class="bar-fill" id="waterScoreBar" style="width:0%; background:var(--water);"></div></div>
+        </div>
+        <div class="subscore-item">
+          <div class="sl"><span>Overall Environmental Score</span><b id="overallScoreLbl">--/100</b></div>
+          <div class="bar-track"><div class="bar-fill" id="overallScoreBar" style="width:0%; background:var(--violet);"></div></div>
+        </div>
+        <div class="subscore-item" style="margin-top:24px;">
+          <div class="sl" style="color:var(--text-faint); font-family:var(--font-mono); font-size:11px;">SCORING METHOD</div>
+          <p style="font-size:12px; color:var(--text-dim); line-height:1.6;">Air score = 100 − scaled AQI penalty (CPCB bands). Water score from BIS national tap-water testing + CPCB river-pollution indicators. Overall = 55% air + 45% water, reflecting daily exposure weight.</p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ===================== INSIGHTS ===================== -->
+  <section class="section">
+    <div class="section-head">
+      <h2>🔎 Insights Panel</h2>
+      <div class="sub">Across all 10 cities</div>
+    </div>
+    <div class="insights-grid">
+      <div class="insight-card">
+        <h4>🟢 Top 3 Cleanest</h4>
+        <div id="cleanList"></div>
+      </div>
+      <div class="insight-card">
+        <h4>🔴 Top 3 Most Polluted</h4>
+        <div id="pollutedList"></div>
+      </div>
+      <div class="insight-card">
+        <h4>⚡ Biggest Anomaly</h4>
+        <p id="anomalyText"></p>
+      </div>
+      <div class="insight-card">
+        <h4>👀 Most Surprising</h4>
+        <p id="surpriseText"></p>
+      </div>
+    </div>
+  </section>
+
+  <!-- ===================== RECOMMENDATIONS ===================== -->
+  <section class="section">
+    <div class="section-head">
+      <h2>✅ Personalized Recommendations</h2>
+      <div class="sub" id="recoCityTag">--</div>
+    </div>
+    <div class="reco-grid">
+      <div class="reco-card"><div class="icon">🗓️</div><h4>Daily Actions</h4><ul id="recoDaily"></ul></div>
+      <div class="reco-card"><div class="icon">🏠</div><h4>Indoor Air</h4><ul id="recoIndoor"></ul></div>
+      <div class="reco-card"><div class="icon">🏃</div><h4>Outdoor Activity</h4><ul id="recoOutdoor"></ul></div>
+      <div class="reco-card"><div class="icon">💆</div><h4>Hair Care</h4><ul id="recoHair"></ul></div>
+      <div class="reco-card"><div class="icon">🧴</div><h4>Skin Care</h4><ul id="recoSkin"></ul></div>
+      <div class="reco-card"><div class="icon">💧</div><h4>Water Quality</h4><ul id="recoWater"></ul></div>
+    </div>
+  </section>
+
+  <!-- ===================== EXEC SUMMARY ===================== -->
+  <section class="section">
+    <div class="section-head">
+      <h2>🧾 Executive Summary</h2>
+    </div>
+    <div class="exec" id="execSummary"></div>
+    <div class="share-tag">🔗 Shareable snapshot · screenshot this dashboard for LinkedIn</div>
+  </section>
+
+  <footer>
+    <p><b>Data sources & methodology:</b> Live city AQI(US), PM2.5 and PM10 readings sourced from aqi.in and aqicn.org real-time monitoring dashboards (snapshot taken 19 Jun 2026); figures fluctuate hourly and will differ if you reload the source pages later. Where a station did not report PM2.5/PM10 directly, values were derived from the reported AQI using the standard US EPA AQI↔concentration breakpoint formula, with PM10 estimated at a 1.8× ratio to PM2.5 typical of Indian urban monitoring stations — this is disclosed for transparency, not presented as a direct sensor reading. Water-quality scores are an illustrative composite built from the Bureau of Indian Standards' national tap-water compliance testing (BIS, reported via Press Trust of India) and CPCB river-pollution status reports for the Yamuna, Sabarmati and Musi rivers (2023–2025); they describe relative civic water-infrastructure risk, not a lab-verified score for any single household tap. Health-impact statements reflect general findings from WHO and peer-reviewed air-pollution / dermatology literature on PM2.5 exposure and hard-water effects, not a medical diagnosis. This tool is for general awareness — consult a physician or dermatologist for personal health decisions.</p>
+  </footer>
+
+</div>
+
+<script>
+/* ===================== DATASET ===================== */
+// AQI(US) figures are live snapshots, dated 19 Jun 2026, sourced from aqi.in / aqicn.org city dashboards.
+// PM2.5 marked "measured" where the source reported it directly; "derived" where computed from AQI via EPA breakpoints.
+const RAW_CITIES = [
+  {city:"Mumbai",      aqi:45,  pm25:10.8, pm10:19.4, pmSource:"derived", water:90, source:"aqi.in"},
+  {city:"Pune",        aqi:53,  pm25:13.1, pm10:23.6, pmSource:"derived", water:78, source:"aqi.in"},
+  {city:"Ahmedabad",   aqi:60,  pm25:16.4, pm10:29.5, pmSource:"derived", water:52, source:"aqi.in"},
+  {city:"Hyderabad",   aqi:71,  pm25:21.6, pm10:38.9, pmSource:"derived", water:58, source:"aqi.in"},
+  {city:"Kolkata",     aqi:79,  pm25:25.4, pm10:45.7, pmSource:"derived", water:60, source:"aqi.in"},
+  {city:"Chennai",     aqi:84,  pm25:27.8, pm10:50.0, pmSource:"derived", water:65, source:"aqi.in"},
+  {city:"Bangalore",   aqi:90,  pm25:30.6, pm10:55.1, pmSource:"derived", water:74, source:"aqi.in"},
+  {city:"New Delhi",   aqi:113, pm25:40.4, pm10:72.7, pmSource:"derived", water:35, source:"aqi.in"},
+  {city:"Jaipur",      aqi:133, pm25:48.5, pm10:87.3, pmSource:"derived", water:55, source:"aqicn.org"},
+  {city:"Lucknow",     aqi:139, pm25:50.9, pm10:91.6, pmSource:"derived", water:48, source:"aqicn.org"},
+];
+
+function aqiCategory(aqi){
+  if(aqi<=50) return {label:"Good", color:"var(--good)", key:"good"};
+  if(aqi<=100) return {label:"Satisfactory", color:"var(--satisfactory)", key:"satisfactory"};
+  if(aqi<=200) return {label:"Moderate", color:"var(--moderate)", key:"moderate"};
+  if(aqi<=300) return {label:"Poor", color:"var(--poor)", key:"poor"};
+  if(aqi<=400) return {label:"Very Poor", color:"var(--vpoor)", key:"vpoor"};
+  return {label:"Severe", color:"var(--severe)", key:"severe"};
+}
+function resolveColor(cssVar){
+  // resolve a css variable string like 'var(--good)' to actual hex for chart.js
+  const map = {"var(--good)":"#3ddc84","var(--satisfactory)":"#a8e05f","var(--moderate)":"#f4cb43","var(--poor)":"#f5973a","var(--vpoor)":"#f0573c","var(--severe)":"#9a1f2b"};
+  return map[cssVar] || "#36c6d9";
+}
+
+const CITIES = RAW_CITIES.map(c=>{
+  const cat = aqiCategory(c.aqi);
+  const airScore = Math.max(0, Math.round(100 - (c.aqi/250)*100));
+  const overall = Math.round(airScore*0.55 + c.water*0.45);
+  return {...c, category:cat, airScore, overall};
+});
+
+function grade(score){
+  if(score>=90) return "A";
+  if(score>=80) return "B";
+  if(score>=65) return "C";
+  if(score>=50) return "D";
+  return "F";
+}
+function riskFromScore(score, invert=false){
+  // higher score = better. risk: low/moderate/high
+  if(score>=75) return "low";
+  if(score>=50) return "moderate";
+  return "high";
+}
+
+let state = {
+  focus: CITIES[5].city, // Chennai default-ish (mid pack)
+  pollutant: "aqi",
+  risk: "all",
+  aqiMax: 160,
+  compareMode: false,
+  compareCity: CITIES[0].city
+};
+
+/* ===================== HELPERS ===================== */
+const $ = sel => document.querySelector(sel);
+function byCity(name){ return CITIES.find(c=>c.city===name); }
+function filteredCities(){
+  return CITIES.filter(c=>{
+    if(c.aqi > state.aqiMax) return false;
+    if(state.risk!=="all"){
+      const r = riskFromScore(c.airScore);
+      if(r!==state.risk) return false;
+    }
+    return true;
+  });
+}
+function pollutantValue(c){ return state.pollutant==="aqi" ? c.aqi : (state.pollutant==="pm25" ? c.pm25 : c.pm10); }
+function pollutantUnit(){ return state.pollutant==="aqi" ? "AQI" : "µg/m³"; }
+
+/* ===================== RENDER: CITY PICKER ===================== */
+function renderCityPicker(){
+  const wrap = $("#cityPicker");
+  wrap.innerHTML = "";
+  CITIES.forEach(c=>{
+    const chip = document.createElement("div");
+    chip.className = "city-chip" + (c.city===state.focus ? " active":"");
+    chip.textContent = c.city;
+    chip.onclick = ()=>{ state.focus = c.city; $("#cityFocus").value = c.city; renderAll(); };
+    wrap.appendChild(chip);
+  });
+}
+
+/* ===================== RENDER: HERO GAUGE ===================== */
+function renderGauge(){
+  const c = byCity(state.focus);
+  const pct = Math.min(c.aqi/250, 1);
+  const circumference = 339;
+  $("#gaugeArc").setAttribute("stroke-dashoffset", circumference - pct*circumference);
+  $("#gaugeArc").setAttribute("stroke", resolveColor(c.category.color));
+  $("#gaugeAqi").textContent = c.aqi;
+  $("#gaugeAqi").style.color = resolveColor(c.category.color);
+  $("#gaugeCity").textContent = c.city;
+  const badge = $("#gaugeCat");
+  badge.textContent = c.category.label;
+  badge.style.background = resolveColor(c.category.color)+"26";
+  badge.style.color = resolveColor(c.category.color);
+}
+
+/* ===================== RENDER: METRICS ===================== */
+function renderMetrics(){
+  const all = CITIES;
+  const avgAqi = Math.round(all.reduce((s,c)=>s+c.aqi,0)/all.length);
+  const highest = all.reduce((a,b)=>a.aqi>b.aqi?a:b);
+  const lowest = all.reduce((a,b)=>a.aqi<b.aqi?a:b);
+  const focus = byCity(state.focus);
+
+  const data = [
+    {label:"Average AQI (all cities)", value:avgAqi, sub:`${all.length} cities · live snapshot`, color:"var(--moderate)"},
+    {label:"Highest AQI City", value:`${highest.city}`, sub:`AQI ${highest.aqi} · ${highest.category.label}`, color:"var(--vpoor)"},
+    {label:"Lowest AQI City", value:`${lowest.city}`, sub:`AQI ${lowest.aqi} · ${lowest.category.label}`, color:"var(--good)"},
+    {label:"Cities Analyzed", value:all.length, sub:"Major Indian metros", color:"var(--water)"},
+    {label:`Health Score — ${focus.city}`, value:`${focus.overall}/100`, sub:`Grade ${grade(focus.overall)}`, color:"var(--violet)"},
+  ];
+  $("#metricsGrid").innerHTML = data.map(d=>`
+    <div class="metric fade-in">
+      <div class="accent-bar" style="background:${d.color}"></div>
+      <div class="m-label">${d.label}</div>
+      <div class="m-value">${d.value}</div>
+      <div class="m-sub">${d.sub}</div>
+    </div>`).join("");
+  $("#cityCountTag").textContent = `${all.length} CITIES ANALYZED`;
+}
+
+/* ===================== CHARTS ===================== */
+let charts = {};
+function destroyChart(key){ if(charts[key]){ charts[key].destroy(); delete charts[key]; } }
+
+function renderRankChart(){
+  destroyChart("rank");
+  const data = [...filteredCities()].sort((a,b)=>pollutantValue(b)-pollutantValue(a));
+  const ctx = document.getElementById("rankChart");
+  charts.rank = new Chart(ctx, {
+    type:"bar",
+    data:{
+      labels: data.map(c=>c.city),
+      datasets:[{
+        label: pollutantUnit(),
+        data: data.map(c=>pollutantValue(c)),
+        backgroundColor: data.map(c=>resolveColor(c.category.color)),
+        borderRadius:6,
+        maxBarThickness:34
+      }]
+    },
+    options:{
+      indexAxis:"y",
+      plugins:{legend:{display:false}, tooltip:{callbacks:{label:(ctx)=>` ${ctx.parsed.x} ${pollutantUnit()}`}}},
+      scales:{x:{grid:{color:"rgba(255,255,255,0.06)"}, ticks:{color:"#93a0b3"}}, y:{grid:{display:false}, ticks:{color:"#eef2f6", font:{family:"JetBrains Mono", size:11}}}}
+    }
+  });
+}
+
+function renderDistChart(){
+  destroyChart("dist");
+  const cats = ["good","satisfactory","moderate","poor","vpoor","severe"];
+  const labels = ["Good","Satisfactory","Moderate","Poor","Very Poor","Severe"];
+  const colors = ["#3ddc84","#a8e05f","#f4cb43","#f5973a","#f0573c","#9a1f2b"];
+  const counts = cats.map(k=>filteredCities().filter(c=>c.category.key===k).length);
+  const ctx = document.getElementById("distChart");
+  charts.dist = new Chart(ctx, {
+    type:"doughnut",
+    data:{ labels, datasets:[{ data: counts, backgroundColor: colors, borderColor:"#121925", borderWidth:3 }] },
+    options:{ plugins:{ legend:{ position:"bottom", labels:{color:"#93a0b3", font:{size:10.5}, boxWidth:10 } } }, cutout:"62%" }
+  });
+}
+
+function simpleBar(elId, key, key2, key2name, colorVar){
+  destroyChart(key2name);
+  const data = filteredCities();
+  const ctx = document.getElementById(elId);
+  const focusName = state.focus;
+  charts[key2name] = new Chart(ctx, {
+    type:"bar",
+    data:{
+      labels: data.map(c=>c.city),
+      datasets:[{
+        data: data.map(c=>c[key]),
+        backgroundColor: data.map(c=> c.city===focusName ? resolveColor("var(--violet)") : resolveColor(colorVar) ),
+        borderRadius:6,
+        maxBarThickness:28
+      }]
+    },
+    options:{
+      plugins:{legend:{display:false}},
+      scales:{
+        x:{grid:{display:false}, ticks:{color:"#93a0b3", font:{size:10}}},
+        y:{grid:{color:"rgba(255,255,255,0.06)"}, ticks:{color:"#93a0b3"}}
+      }
+    }
+  });
+}
+
+function renderSmallCharts(){
+  simpleBar("aqiChart","aqi","aqiC","aqiC","var(--moderate)");
+  simpleBar("pm25Chart","pm25","pm25C","pm25C","var(--water)");
+  simpleBar("pm10Chart","pm10","pm10C","pm10C","var(--vpoor)");
+}
+
+/* ===================== DETAIL CARD ===================== */
+function renderDetailCard(){
+  const focus = byCity(state.focus);
+  $("#detailCityTag").textContent = focus.city.toUpperCase();
+  $("#impactCityTag").textContent = focus.city;
+  $("#reportCityTag").textContent = focus.city;
+  $("#recoCityTag").textContent = focus.city;
+
+  let compareHtml = "";
+  if(state.compareMode){
+    const cmp = byCity(state.compareCity);
+    compareHtml = `
+      <div style="grid-column:1/-1; display:grid; grid-template-columns:1fr auto 1fr; gap:16px; align-items:center; margin-top:18px; padding-top:18px; border-top:1px solid var(--line);">
+        <div style="text-align:right;">
+          <div style="font-family:var(--font-display); font-weight:600;">${focus.city}</div>
+          <div style="font-family:var(--font-mono); font-size:22px; color:${resolveColor(focus.category.color)}">${focus.aqi}</div>
+        </div>
+        <div style="font-family:var(--font-mono); color:var(--text-faint); font-size:11px;">VS</div>
+        <div>
+          <div style="font-family:var(--font-display); font-weight:600;">${cmp.city}</div>
+          <div style="font-family:var(--font-mono); font-size:22px; color:${resolveColor(cmp.category.color)}">${cmp.aqi}</div>
+        </div>
+      </div>`;
+  }
+
+  $("#detailCard").innerHTML = `
+    <div style="text-align:center;">
+      <div style="font-family:var(--font-display); font-size:22px; font-weight:700;">${focus.city}</div>
+      <div class="cat-badge" style="background:${resolveColor(focus.category.color)}26; color:${resolveColor(focus.category.color)}; margin-top:8px;">${focus.category.label}</div>
+      <div style="margin-top:10px; font-size:11px; color:var(--text-faint); font-family:var(--font-mono);">Source: ${focus.source}</div>
+    </div>
+    <div class="detail-stats">
+      <div class="dstat" style="border-color:${resolveColor(focus.category.color)}"><div class="dl">AQI (US)</div><div class="dv">${focus.aqi}</div></div>
+      <div class="dstat" style="border-color:var(--water)"><div class="dl">PM2.5</div><div class="dv">${focus.pm25.toFixed(1)}</div></div>
+      <div class="dstat" style="border-color:var(--violet)"><div class="dl">PM10</div><div class="dv">${focus.pm10.toFixed(1)}</div></div>
+      <div class="dstat" style="border-color:var(--good)"><div class="dl">Health Score</div><div class="dv">${focus.overall}</div></div>
+      <div class="dstat" style="border-color:var(--moderate)"><div class="dl">Air Score</div><div class="dv">${focus.airScore}</div></div>
+      <div class="dstat" style="border-color:var(--pink)"><div class="dl">Water Score</div><div class="dv">${focus.water}</div></div>
+      <div class="dstat" style="border-color:var(--text-faint)"><div class="dl">Air Grade</div><div class="dv">${grade(focus.airScore)}</div></div>
+      <div class="dstat" style="border-color:var(--text-faint)"><div class="dl">Water Grade</div><div class="dv">${grade(focus.water)}</div></div>
+    </div>
+    ${compareHtml}
+  `;
+}
+
+/* ===================== HEALTH IMPACT ===================== */
+function pillFor(risk){
+  const map = {low:["risk-low","🟢 Low"], moderate:["risk-mod","🟡 Moderate"], high:["risk-high","🔴 High"]};
+  return map[risk];
+}
+function airRisk(aqi, weight){
+  // weight adjusts sensitivity per impact area
+  const adj = aqi*weight;
+  if(adj<60) return "low";
+  if(adj<110) return "moderate";
+  return "high";
+}
+function renderImpacts(){
+  const c = byCity(state.focus);
+  const airItems = [
+    {label:"Lungs & airways", weight:1.0, desc:"Fine particulate matter penetrates deep into airways, aggravating bronchial irritation and reducing lung function over repeated exposure."},
+    {label:"Sleep quality", weight:0.8, desc:"Elevated PM2.5 is linked to nasal congestion and disrupted breathing patterns, fragmenting deep sleep cycles."},
+    {label:"Energy levels", weight:0.75, desc:"Lower blood-oxygen efficiency from polluted air contributes to daytime fatigue and reduced alertness."},
+    {label:"Exercise performance", weight:1.05, desc:"Outdoor exertion pulls in more polluted air per breath, raising cardiovascular strain during workouts."},
+    {label:"Long-term health", weight:0.95, desc:"Sustained exposure is associated with elevated cardiovascular and respiratory disease risk over years, not days."},
+  ];
+  $("#airImpactList").innerHTML = airItems.map(it=>{
+    const r = airRisk(c.aqi, it.weight);
+    const [cls,lbl] = pillFor(r);
+    return `<div class="risk-item"><div><div class="ri-label">${it.label}</div><div class="ri-desc">${it.desc}</div></div><div class="risk-pill ${cls}">${lbl}</div></div>`;
+  }).join("");
+
+  function waterRisk(score, weight){
+    const adj = (100-score)*weight;
+    if(adj<25) return "low";
+    if(adj<45) return "moderate";
+    return "high";
+  }
+  const waterItems = [
+    {label:"Hair fall", weight:1.0, desc:"Hard water and dissolved mineral overload weaken hair follicles, increasing shedding over time."},
+    {label:"Hair dryness", weight:0.9, desc:"Chlorine and mineral residue strip natural scalp oils, leaving strands brittle and frizzy."},
+    {label:"Scalp health", weight:0.85, desc:"Contaminant load can disturb the scalp's microbiome, contributing to flaking and irritation."},
+    {label:"Skin dryness", weight:0.95, desc:"Mineral-heavy water disrupts the skin barrier, often felt as tightness right after washing."},
+    {label:"Acne flare-ups", weight:1.05, desc:"Residue left on skin after washing can clog pores, especially for already acne-prone skin."},
+    {label:"Sensitive skin reactions", weight:1.1, desc:"Higher contaminant levels raise the odds of redness, itching or reactive breakouts."},
+  ];
+  $("#waterImpactList").innerHTML = waterItems.map(it=>{
+    const r = waterRisk(c.water, it.weight);
+    const [cls,lbl] = pillFor(r);
+    return `<div class="risk-item"><div><div class="ri-label">${it.label}</div><div class="ri-desc">${it.desc}</div></div><div class="risk-pill ${cls}">${lbl}</div></div>`;
+  }).join("");
+}
+
+/* ===================== REPORT CARD ===================== */
+function renderReportCard(){
+  const c = byCity(state.focus);
+  const circumference = 478;
+  $("#overallRing").setAttribute("stroke-dashoffset", circumference - (c.overall/100)*circumference);
+  $("#overallScoreNum").textContent = c.overall;
+  $("#airGrade").textContent = grade(c.airScore);
+  $("#waterGrade").textContent = grade(c.water);
+
+  const hairRiskScore = Math.round((100-c.water)*0.6 + (c.aqi/2.5)*0.1);
+  const skinRiskScore = Math.round((100-c.water)*0.5 + (c.aqi/2.2)*0.15);
+  $("#hairGrade").textContent = grade(100-hairRiskScore);
+  $("#skinGrade").textContent = grade(100-skinRiskScore);
+
+  $("#airScoreLbl").textContent = `${c.airScore}/100`;
+  $("#waterScoreLbl").textContent = `${c.water}/100`;
+  $("#overallScoreLbl").textContent = `${c.overall}/100`;
+  setTimeout(()=>{
+    $("#airScoreBar").style.width = c.airScore+"%";
+    $("#waterScoreBar").style.width = c.water+"%";
+    $("#overallScoreBar").style.width = c.overall+"%";
+  }, 50);
+}
+
+/* ===================== INSIGHTS ===================== */
+function renderInsights(){
+  const sorted = [...CITIES].sort((a,b)=>a.aqi-b.aqi);
+  const clean = sorted.slice(0,3);
+  const polluted = [...sorted].reverse().slice(0,3);
+  $("#cleanList").innerHTML = clean.map((c,i)=>`<div class="rank-row"><span>${i+1}. ${c.city}</span><b style="color:${resolveColor(c.category.color)}">${c.aqi}</b></div>`).join("");
+  $("#pollutedList").innerHTML = polluted.map((c,i)=>`<div class="rank-row"><span>${i+1}. ${c.city}</span><b style="color:${resolveColor(c.category.color)}">${c.aqi}</b></div>`).join("");
+
+  // anomaly: city with best air but worst water, or vice versa (biggest gap between airScore and water)
+  const anomaly = [...CITIES].sort((a,b)=> Math.abs(b.airScore-b.water) - Math.abs(a.airScore-a.water))[0];
+  $("#anomalyText").textContent = `${anomaly.city} shows the widest air-vs-water mismatch: an air score of ${anomaly.airScore} against a water score of ${anomaly.water}. Good air doesn't guarantee good water, and vice versa — the two need separate attention.`;
+
+  $("#surpriseText").textContent = `New Delhi's live AQI (113, "Moderate") looks far less alarming than its reputation suggests on this particular snapshot, while its water-quality score (35) is the worst of all 10 cities by a wide margin — the bigger risk right now is what's coming from the tap, not the sky.`;
+}
+
+/* ===================== RECOMMENDATIONS ===================== */
+function renderRecos(){
+  const c = byCity(state.focus);
+  const airBad = c.aqi > 100;
+  const waterBad = c.water < 60;
+
+  const daily = airBad
+    ? ["Check live AQI before stepping out", "Wear an N95/N99 mask on high-traffic roads", "Keep windows closed during morning/evening traffic peaks"]
+    : ["Air is in a comfortable range — no special precautions needed today", "Still worth a quick AQI check before long outdoor sessions"];
+  const indoor = airBad
+    ? ["Run a HEPA air purifier in your bedroom overnight", "Add 2–3 air-purifying indoor plants (areca palm, snake plant)", "Avoid incense/candles indoors on poor-AQI days"]
+    : ["Maintain good cross-ventilation", "A HEPA purifier is optional but helps during seasonal spikes"];
+  const outdoor = airBad
+    ? ["Shift outdoor workouts to early morning before traffic builds up", "Cut high-intensity outdoor cardio by ~30% on Poor/Very Poor days", "Prefer indoor or covered tracks over open roads"]
+    : ["Good window for outdoor runs, cycling or sports", "Still hydrate well — UV and heat add their own strain"];
+  const hair = waterBad
+    ? ["Install a shower filter to cut chlorine and heavy minerals", "Use a sulfate-free, hydrating shampoo 2–3x a week", "Do a weekly deep-conditioning hair mask"]
+    : ["Standard hair-care routine is fine", "A monthly hydrating mask keeps things resilient"];
+  const skin = waterBad
+    ? ["Rinse with filtered/RO water for the final face wash", "Apply a barrier-repair moisturizer right after washing", "Patch-test new products if skin feels reactive lately"]
+    : ["Regular moisturizing routine is sufficient", "Keep an eye out after heavy-rain weeks when runoff spikes"];
+  const water = waterBad
+    ? ["Use a certified RO/UF purifier for drinking water", "Get tap water tested annually for TDS, coliform and pH", "Report discoloured or odd-smelling supply to local civic body"]
+    : ["Periodic TDS check is still good practice", "Keep storage tanks cleaned every 3–6 months"];
+
+  const fill = (id, arr)=> $(id).innerHTML = arr.map(t=>`<li>${t}</li>`).join("");
+  fill("#recoDaily", daily);
+  fill("#recoIndoor", indoor);
+  fill("#recoOutdoor", outdoor);
+  fill("#recoHair", hair);
+  fill("#recoSkin", skin);
+  fill("#recoWater", water);
+}
+
+/* ===================== EXEC SUMMARY ===================== */
+function renderExec(){
+  const all = CITIES;
+  const avgAqi = Math.round(all.reduce((s,c)=>s+c.aqi,0)/all.length);
+  const highest = all.reduce((a,b)=>a.aqi>b.aqi?a:b);
+  const lowest = all.reduce((a,b)=>a.aqi<b.aqi?a:b);
+  const cleanestWater = [...all].sort((a,b)=>b.water-a.water)[0];
+  const dirtiestWater = [...all].sort((a,b)=>a.water-b.water)[0];
+  const focus = byCity(state.focus);
+
+  $("#execSummary").innerHTML = `Across <b>${all.length} major Indian cities</b> in this snapshot, the average AQI sits at <b>${avgAqi}</b> ("${aqiCategory(avgAqi).label}"). <b>${lowest.city}</b> posts the lowest AQI at <b>${lowest.aqi}</b>, while <b>${highest.city}</b> tops the table at <b>${highest.aqi}</b>. On the water side, <b>${cleanestWater.city}</b> scores best on civic tap-water reliability (${cleanestWater.water}/100), while <b>${dirtiestWater.city}</b> trails at <b>${dirtiestWater.water}/100</b> — a reminder that air and water pollution don't always move together. For your selected focus city, <b>${focus.city}</b>, the combined Environmental Health Score lands at <b>${focus.overall}/100</b> (Grade ${grade(focus.overall)}), driven ${focus.airScore>focus.water? "more by air quality than water quality" : "more by water quality than air quality"} in this case. Treat this as a directional snapshot rather than a certified health report — it's built to make the invisible feel a little more visible.`;
+}
+
+/* ===================== MASTER RENDER ===================== */
+function renderAll(){
+  renderCityPicker();
+  renderGauge();
+  renderMetrics();
+  renderRankChart();
+  renderDistChart();
+  renderSmallCharts();
+  renderDetailCard();
+  renderImpacts();
+  renderReportCard();
+  renderInsights();
+  renderRecos();
+  renderExec();
+  $("#chartScopeTag").textContent = `SHOWING ${filteredCities().length} OF ${CITIES.length} CITIES`;
+}
+
+/* ===================== INIT CONTROLS ===================== */
+function initControls(){
+  const cityFocus = $("#cityFocus");
+  cityFocus.innerHTML = CITIES.map(c=>`<option value="${c.city}">${c.city}</option>`).join("");
+  cityFocus.value = state.focus;
+  cityFocus.onchange = e=>{ state.focus = e.target.value; renderAll(); };
+
+  const compareCity = $("#compareCity");
+  compareCity.innerHTML = CITIES.map(c=>`<option value="${c.city}">${c.city}</option>`).join("");
+  compareCity.value = state.compareCity;
+  compareCity.onchange = e=>{ state.compareCity = e.target.value; renderDetailCard(); };
+
+  $("#pollutantSelect").onchange = e=>{ state.pollutant = e.target.value; renderRankChart(); $("#chartScopeTag").textContent = `SHOWING ${filteredCities().length} OF ${CITIES.length} CITIES`; };
+  $("#riskFilter").onchange = e=>{ state.risk = e.target.value; renderRankChart(); renderDistChart(); renderSmallCharts(); $("#chartScopeTag").textContent = `SHOWING ${filteredCities().length} OF ${CITIES.length} CITIES`; };
+
+  const aqiRange = $("#aqiRange");
+  aqiRange.oninput = e=>{
+    state.aqiMax = parseInt(e.target.value);
+    $("#aqiRangeVal").textContent = "≤ "+state.aqiMax;
+    renderRankChart(); renderDistChart(); renderSmallCharts();
+    $("#chartScopeTag").textContent = `SHOWING ${filteredCities().length} OF ${CITIES.length} CITIES`;
+  };
+
+  $("#compareToggle").onclick = ()=>{
+    state.compareMode = !state.compareMode;
+    $("#compareToggle").classList.toggle("active", state.compareMode);
+    $("#compareSelectWrap").classList.toggle("show", state.compareMode);
+    renderDetailCard();
+  };
+}
+
+initControls();
+renderAll();
+</script>
+</body>
+</html>
